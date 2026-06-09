@@ -1,8 +1,8 @@
-import { initCamera }                  from "./camera.js";
-import { initHandTracker, detectHand } from "./handTracking.js";
-import { DrawingEngine }               from "./drawingEngine.js";
+import { initCamera }                    from "./camera.js";
+import { initHandTracker, detectHand }   from "./handTracking.js";
+import { DrawingEngine }                 from "./drawingEngine.js";
 import { guessDrawing, evaluateDrawing } from "./apiClient.js";
-import { UI }                          from "./ui.js";
+import { UI }                            from "./ui.js";
 
 const CHALLENGE_WORDS = [
   "sun", "fish", "house", "cat", "star",
@@ -18,12 +18,15 @@ const drawing = new DrawingEngine(canvasEl);
 
 let mode   = null;   // "free" | "challenge"
 let target = null;
-let handTrackerReady = false;
 
-// ── Initialisation ────────────────────────────────────────────
+// "loading" → still downloading MediaPipe
+// "ready"   → tracking is live
+// "failed"  → CDN or model error
+let trackerState = "loading";
+
+// ── Init ──────────────────────────────────────────────────────
 
 async function init() {
-  // Step 1: Start camera first so the user sees themselves immediately.
   ui.setStatus("Starting camera...");
   try {
     await initCamera(videoEl);
@@ -33,31 +36,32 @@ async function init() {
     return;
   }
 
-  // Camera is live — show the mode screen right away.
   ui.showModeScreen();
-  ui.setStatus("Loading hand tracker (this takes a moment)...");
-
-  // Start the animation loop now so the camera is visible and responsive.
   requestAnimationFrame(trackLoop);
 
-  // Step 2: Load MediaPipe in the background — don't block UI.
+  await loadHandTracker();
+}
+
+async function loadHandTracker() {
+  trackerState = "loading";
+  ui.setStatus("Loading hand tracker (downloading ~10 MB, please wait)...");
   try {
     await initHandTracker();
-    handTrackerReady = true;
+    trackerState = "ready";
     ui.setStatus("Ready! Choose a mode to begin.");
+    hideBanner();
   } catch (err) {
-    console.error("Hand tracker failed to load:", err);
-    ui.setStatus("⚠ Hand tracker unavailable. Check your internet connection.");
-    // App still works — user can at least see themselves.
+    trackerState = "failed";
+    console.error("Hand tracker error:", err);
+    showTrackerError(err.message);
   }
 }
 
-// ── Main animation loop ───────────────────────────────────────
+// ── Tracking loop ─────────────────────────────────────────────
 
 function trackLoop() {
-  if (mode !== null && handTrackerReady) {
+  if (mode !== null && trackerState === "ready") {
     const result = detectHand(videoEl);
-
     if (!result) {
       drawing.endStroke();
       ui.setPinching(false);
@@ -67,11 +71,39 @@ function trackLoop() {
       ui.setPinching(result.isPinching);
       ui.setStatus(result.isPinching ? "Drawing! Release fingers to stop." : "Pinch to draw!");
     }
-  } else if (mode !== null && !handTrackerReady) {
-    ui.setStatus("Loading hand tracker...");
   }
-
   requestAnimationFrame(trackLoop);
+}
+
+// ── Tracker status banners ────────────────────────────────────
+
+let banner = null;
+
+function showTrackerError(detail) {
+  hideBanner();
+  banner = document.createElement("div");
+  banner.style.cssText = `
+    position:fixed; bottom:80px; left:50%; transform:translateX(-50%);
+    background:rgba(239,68,68,0.93); color:#fff; padding:14px 20px;
+    border-radius:14px; font-size:15px; font-weight:600; z-index:50;
+    display:flex; align-items:center; gap:14px; max-width:92vw;
+    backdrop-filter:blur(8px);
+  `;
+  banner.innerHTML = `
+    <span>⚠ Hand tracker failed to load.</span>
+    <button style="
+      background:#fff; color:#dc2626; border:none; padding:6px 14px;
+      border-radius:8px; font-weight:700; cursor:pointer; font-size:14px;
+    ">Retry</button>
+  `;
+  banner.querySelector("button").onclick = () => { hideBanner(); loadHandTracker(); };
+  document.body.appendChild(banner);
+  console.error("Tracker detail:", detail);
+}
+
+function hideBanner() {
+  banner?.remove();
+  banner = null;
 }
 
 // ── Camera error screen ───────────────────────────────────────
@@ -79,7 +111,7 @@ function trackLoop() {
 function showCameraError(message) {
   const overlay = document.createElement("div");
   overlay.style.cssText = `
-    position:fixed; inset:0; background:rgba(5,0,15,0.95);
+    position:fixed; inset:0; background:rgba(5,0,15,0.97);
     display:flex; flex-direction:column; align-items:center;
     justify-content:center; gap:16px; z-index:50; padding:32px; text-align:center;
   `;
@@ -98,8 +130,12 @@ function showCameraError(message) {
 // ── Mode buttons ──────────────────────────────────────────────
 
 ui.on("btnFreeDraw", () => {
-  if (!handTrackerReady) {
-    ui.showToast("Hand tracker is still loading, please wait a moment!");
+  if (trackerState === "loading") {
+    ui.showToast("Hand tracker is still downloading, please wait...");
+    return;
+  }
+  if (trackerState === "failed") {
+    ui.showToast("Hand tracker failed. Use the Retry button below.");
     return;
   }
   mode   = "free";
@@ -110,8 +146,12 @@ ui.on("btnFreeDraw", () => {
 });
 
 ui.on("btnChallenge", () => {
-  if (!handTrackerReady) {
-    ui.showToast("Hand tracker is still loading, please wait a moment!");
+  if (trackerState === "loading") {
+    ui.showToast("Hand tracker is still downloading, please wait...");
+    return;
+  }
+  if (trackerState === "failed") {
+    ui.showToast("Hand tracker failed. Use the Retry button below.");
     return;
   }
   mode   = "challenge";
@@ -132,7 +172,6 @@ ui.on("btnMenu", () => {
 
 ui.on("btnAskAI", async () => {
   if (drawing.isEmpty()) { ui.showToast("Draw something first!"); return; }
-
   ui.showLoading();
   try {
     const img = drawing.exportImage();
@@ -148,27 +187,12 @@ ui.on("btnAskAI", async () => {
   }
 });
 
-// Free draw results
-ui.on("btnFreeAgain", () => {
-  drawing.clear();
-  ui.showDrawingUI("free");
-  ui.setStatus("Pinch to draw something new!");
-});
-ui.on("btnFreeMenu", () => { mode = null; drawing.clear(); ui.showModeScreen(); });
+ui.on("btnFreeAgain",  () => { drawing.clear(); ui.showDrawingUI("free");  ui.setStatus("Pinch to draw something new!"); });
+ui.on("btnFreeMenu",   () => { mode = null; drawing.clear(); ui.showModeScreen(); });
 
-// Challenge results
-ui.on("btnChallengeAgain", () => {
-  drawing.clear();
-  ui.showDrawingUI("challenge", target);
-  ui.setStatus("Try again! Draw a " + target + ".");
-});
-ui.on("btnChallengeNext", () => {
-  target = randomWord();
-  drawing.clear();
-  ui.showDrawingUI("challenge", target);
-  ui.setStatus("New challenge! Draw a " + target + ".");
-});
-ui.on("btnChallengeMenu", () => { mode = null; drawing.clear(); ui.showModeScreen(); });
+ui.on("btnChallengeAgain", () => { drawing.clear(); ui.showDrawingUI("challenge", target); ui.setStatus("Try again! Draw a " + target + "."); });
+ui.on("btnChallengeNext",  () => { target = randomWord(); drawing.clear(); ui.showDrawingUI("challenge", target); ui.setStatus("New challenge! Draw a " + target + "."); });
+ui.on("btnChallengeMenu",  () => { mode = null; drawing.clear(); ui.showModeScreen(); });
 
 // ── Helpers ───────────────────────────────────────────────────
 
@@ -176,5 +200,4 @@ function randomWord() {
   return CHALLENGE_WORDS[Math.floor(Math.random() * CHALLENGE_WORDS.length)];
 }
 
-// ── Go ────────────────────────────────────────────────────────
 init();
