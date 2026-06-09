@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Air Draw AI ✨</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="app">
+
+    <!-- Live camera + drawing layer -->
+    <div id="canvas-container">
+      <video id="camera" playsinline muted autoplay></video>
+      <canvas id="drawing-canvas"></canvas>
+
+      <!-- Status message at the bottom of the canvas area -->
+      <div id="status-bar">
+        <span id="status-message">Loading hand tracker...</span>
+      </div>
+
+      <!-- Pinch indicator dot (top-right corner) -->
+      <div id="pinch-dot" title="Pinch detected"></div>
+
+      <!-- Challenge mode: target word banner -->
+      <div id="challenge-banner" class="hidden">
+        <span class="challenge-label">Draw:</span>
+        <span id="target-word">cat</span>
+      </div>
+    </div>
+
+    <!-- ── Screen: Mode Selection ── -->
+    <div id="screen-mode" class="screen">
+      <div class="screen-content">
+        <h1>✨ Air Draw AI</h1>
+        <p class="subtitle">Draw with your finger in the air!</p>
+
+        <div class="how-to">
+          <span>👆</span>
+          <span>Pinch thumb + index finger to draw</span>
+        </div>
+
+        <div class="mode-buttons">
+          <button id="btn-free-draw" class="mode-btn">
+            <span class="mode-icon">🎨</span>
+            <span class="mode-name">Free Draw</span>
+            <span class="mode-desc">Draw anything — AI will guess!</span>
+          </button>
+          <button id="btn-challenge" class="mode-btn">
+            <span class="mode-icon">🎯</span>
+            <span class="mode-name">Draw Challenge</span>
+            <span class="mode-desc">AI picks a word — you draw it!</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Screen: AI Result (Free Draw) ── -->
+    <div id="screen-result-free" class="screen hidden">
+      <div class="screen-content result-card">
+        <div class="result-emoji">🤔</div>
+        <p class="result-label">I think this is a...</p>
+        <p id="result-guess" class="result-word"></p>
+        <div class="score-bar-wrap">
+          <div class="score-bar"><div id="bar-confidence" class="score-fill"></div></div>
+          <span id="text-confidence" class="score-label"></span>
+        </div>
+        <p id="result-feedback" class="result-feedback"></p>
+        <div class="result-actions">
+          <button id="btn-free-again" class="btn-secondary">Draw Again</button>
+          <button id="btn-free-menu" class="btn-primary">Menu</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Screen: AI Result (Challenge) ── -->
+    <div id="screen-result-challenge" class="screen hidden">
+      <div class="screen-content result-card">
+        <div id="result-match-icon" class="result-emoji"></div>
+        <p id="result-score-text" class="result-word"></p>
+        <div class="score-bar-wrap">
+          <div class="score-bar"><div id="bar-score" class="score-fill"></div></div>
+          <span id="text-score" class="score-label"></span>
+        </div>
+        <p id="result-challenge-feedback" class="result-feedback"></p>
+        <div class="result-actions">
+          <button id="btn-challenge-again" class="btn-secondary">Try Again</button>
+          <button id="btn-challenge-next" class="btn-primary">Next Word</button>
+          <button id="btn-challenge-menu" class="btn-secondary">Menu</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Screen: Loading ── -->
+    <div id="screen-loading" class="screen hidden">
+      <div class="screen-content loading-content">
+        <div class="loading-icon">🔮</div>
+        <p>Let me think...</p>
+      </div>
+    </div>
+
+    <!-- ── Controls bar (visible during drawing) ── -->
+    <div id="controls-bar" class="hidden">
+      <button id="btn-undo" class="ctrl-btn">↩ Undo</button>
+      <button id="btn-clear" class="ctrl-btn">🗑 Clear</button>
+      <button id="btn-ask-ai" class="ctrl-btn ctrl-primary">✨ Ask AI</button>
+      <button id="btn-menu" class="ctrl-btn">☰ Menu</button>
+    </div>
+
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
